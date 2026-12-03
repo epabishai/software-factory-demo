@@ -25,6 +25,30 @@
     return node;
   };
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    copilot: ['M3 6.5C3 4 5 2.5 8 2.5s5 1.5 5 4v1.2l1.2.9c.5.4.8 1 .8 1.6v1.3c0 .5-.3 1-.8 1.3C12.6 13.9 10.4 14.5 8 14.5s-4.6-.6-6.2-1.7c-.5-.3-.8-.8-.8-1.3V10.2c0-.6.3-1.2.8-1.6L3 7.7V6.5Z', 'M5.5 8.2v1.6M10.5 8.2v1.6', 'M4.5 5.5c.8-.6 2-.6 2.6.2M11.5 5.5c-.8-.6-2-.6-2.6.2'],
+    actions: ['M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Z', 'M6.5 5.3v5.4L10.8 8 6.5 5.3Z'],
+    ghas: ['M8 1.2 2.5 3v4c0 3.4 2.3 6.1 5.5 7.6 3.2-1.5 5.5-4.2 5.5-7.6V3L8 1.2Z', 'M5.5 8l1.8 1.8L10.8 6.3']
+  };
+  const icon = (name, cls = '') => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('class', `gh-icon ${cls}`.trim());
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of ICONS[name]) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  };
+  const PRODUCTS = {
+    copilot: { short: 'Copilot', name: 'GitHub Copilot', icon: 'copilot' },
+    actions: { short: 'Actions', name: 'GitHub Actions', icon: 'actions' },
+    ghas: { short: 'GHAS', name: 'GitHub Advanced Security', icon: 'ghas' }
+  };
+
   const fmt = (seconds) => {
     const s = Math.max(0, Math.round(seconds));
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -74,6 +98,11 @@
       if (s.showCost) stats.push(stat('cost', 'Cost', 'cost'));
       this.body = el('div', { class: 'sim-body', role: 'log', 'aria-live': 'polite' });
       this.startBtn = el('button', { class: `btn btn-start btn-${s.id}`, type: 'button', onclick: () => this.start() }, s.startLabel);
+      this.railEls = {};
+      const rail = s.platform ? el('div', { class: 'gh-rail', 'aria-label': 'GitHub platform status' }, Object.entries(PRODUCTS).map(([key, p]) => {
+        this.railEls[key] = el('span', { class: 'gh-rail-status' });
+        return el('div', { class: `gh-tile gh-tile--${key}`, 'data-state': 'idle' }, [icon(p.icon), el('span', { class: 'gh-tile-text' }, [el('b', { title: p.name }, [el('span', { class: 'full' }, p.name), el('span', { class: 'short' }, p.short)]), this.railEls[key]])]);
+      })) : null;
       return el('section', { class: `sim sim--${s.id}`, 'aria-label': `${s.title} simulator` }, [
         el('div', { class: 'sim-titlebar' }, [
           el('span', { class: 'dots', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i')]),
@@ -88,6 +117,7 @@
         ]),
         el('div', { class: 'sim-phases' }, this.pills),
         el('div', { class: 'sim-stats' }, stats),
+        rail,
         this.body,
         this.opts.hideStart ? null : el('div', { class: 'sim-footer' }, this.startBtn)
       ]);
@@ -107,6 +137,7 @@
       this.innerEnd = null;
       this.stats = { files: 0, tests: 0, coverage: '—', image: '—', vulns: '—', cost: 0 };
       this.renderStats();
+      for (const key of Object.keys(this.railEls)) this.applyRail({ [key]: ['idle', 'Waiting'] });
       this.clockEl.textContent = '⏱ 00:00';
       this.clockEl.classList.remove('is-done');
       this.pills.forEach((p) => p.classList.remove('is-active', 'is-done'));
@@ -135,6 +166,15 @@
         else this.stats[k] = v;
       }
       this.renderStats();
+    }
+
+    applyRail(update) {
+      for (const [key, [state, text]] of Object.entries(update)) {
+        const status = this.railEls[key];
+        if (!status) continue;
+        status.textContent = text;
+        status.parentElement.parentElement.dataset.state = state;
+      }
     }
 
     simSeconds() {
@@ -204,6 +244,7 @@
         }
         if (id !== this.runId) return;
         if (step.stat) this.applyStat(step.stat);
+        if (step.rail) this.applyRail(step.rail);
         this.scroll();
         await this.waitUntil(cursor);
       }
@@ -256,6 +297,27 @@
           break;
         case 'created':
           node = el('div', { class: 'ln ln-created' }, ['→ ', step.t]);
+          break;
+        case 'gh': {
+          const p = PRODUCTS[step.svc];
+          node = el('div', { class: `ln ln-gh ln-gh--${step.svc}` }, [el('span', { class: 'gh-chip' }, [icon(p.icon), p.name]), ' ', step.t]);
+          break;
+        }
+        case 'workflow':
+          node = el('div', { class: 'gh-card gh-card--actions' }, [
+            el('div', { class: 'gh-card-head' }, [icon('actions'), el('b', {}, step.title), el('span', { class: 'gh-run-ok' }, '✓ Success'), el('span', { class: 'muted' }, step.meta)]),
+            el('ol', { class: 'gh-jobs' }, step.jobs.map(([name, time], i) => [
+              i ? el('li', { class: 'gh-job-link', 'aria-hidden': 'true' }) : null,
+              el('li', { class: 'gh-job', style: `animation-delay:${i * 0.15}s` }, [el('span', { class: 'gh-job-ok', 'aria-hidden': 'true' }, '✓'), el('span', {}, name), el('span', { class: 'muted' }, time)])
+            ]).flat())
+          ]);
+          break;
+        case 'security':
+          node = el('div', { class: 'gh-card gh-card--ghas' }, [
+            el('div', { class: 'gh-card-head' }, [icon('ghas'), el('b', {}, step.title), el('span', { class: 'muted' }, step.meta)]),
+            el('div', { class: 'gh-sec-grid' }, step.rows.map(([tool, value, note, tone]) =>
+              el('div', { class: `gh-sec gh-sec--${tone}` }, [el('span', { class: 'gh-sec-tool' }, tool), el('b', {}, value), el('span', { class: 'muted' }, note)])))
+          ]);
           break;
         default:
           node = el('div', { class: `ln ln-${step.k}` }, step.t);
@@ -342,6 +404,12 @@
     ['Feedback Loop', 'Learning happens at retrospectives held at the end', 'Agents monitor live performance and detect anomalies']
   ];
 
+  const PLATFORM = [
+    ['copilot', 'GitHub Copilot', ['Coding agent: issue → draft PR', 'Copilot code review on every PR', 'Copilot Autofix for security alerts', 'Agent mode + MCP tools'], 'Spec · Coding · Review agents'],
+    ['actions', 'GitHub Actions', ['Ephemeral runners for agents', 'CI: lint, test, build on every push', 'CodeQL workflow on pull requests', 'Deploy with environments + approvals'], 'Quality · Deploy agents'],
+    ['ghas', 'GitHub Advanced Security', ['CodeQL code scanning', 'Secret scanning + push protection', 'Dependabot + dependency review', 'Artifact attestations (SLSA)'], 'Guardrails for every agent']
+  ];
+
   const flow = (steps, kind) => el('ol', { class: `flow flow-${kind}` }, steps.map(([icon, title, desc]) =>
     el('li', { class: 'flow-card' }, [el('span', { class: 'flow-icon', 'aria-hidden': 'true' }, icon), el('h4', {}, title), el('p', {}, desc)])));
 
@@ -361,7 +429,15 @@
         el('p', {}, 'Understand how agents have transformed software development — from the inner loop to the outer loop.')
       ]),
       el('section', { class: 'panel' }, [el('span', { class: 'tag tag-sdlc' }, 'SDLC (Software Development Lifecycle)'), flow(SDLC_STEPS, 'sdlc')]),
-      el('section', { class: 'panel' }, [el('span', { class: 'tag tag-adlc' }, 'ADLC (Agentic Development Life Cycle)'), flow(ADLC_STEPS, 'adlc')]),
+      el('section', { class: 'panel panel-adlc' }, [el('span', { class: 'tag tag-adlc' }, 'ADLC (Agentic Development Life Cycle)'), flow(ADLC_STEPS, 'adlc')]),
+      el('section', { class: 'compare', 'aria-labelledby': 'platform-h' }, [
+        el('h2', { id: 'platform-h' }, '$ gh adlc --powered-by github'),
+        el('div', { class: 'platform-grid' }, PLATFORM.map(([key, title, items, agents]) => el('article', { class: 'platform-card' }, [
+          el('header', {}, [icon(PRODUCTS[key].icon), el('h3', {}, title)]),
+          el('ul', {}, items.map((i) => el('li', {}, i))),
+          el('p', { class: 'agents' }, agents)
+        ])))
+      ]),
       el('section', { class: 'compare' }, [
         el('h2', {}, 'Side-by-Side Comparison'),
         el('div', { class: 'table-wrap' }, el('table', { class: 'cmp' }, [
@@ -414,7 +490,7 @@
       el('div', { class: 'race-footer' }, [
         startBtn,
         el('button', { class: 'btn btn-ghost', type: 'button', onclick: showRaceResults }, '🏁 Show results'),
-        el('p', { class: 'muted small' }, 'Powered by GitHub Copilot • GitHub Actions • MCP Tools')
+        el('p', { class: 'muted small' }, 'Powered by GitHub Copilot • GitHub Actions • GitHub Advanced Security • MCP Tools')
       ])
     ]);
   }

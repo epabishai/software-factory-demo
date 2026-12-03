@@ -16,6 +16,18 @@ A single-page GitHub Pages app that shows a team how agentic workflows transform
 Playback speed (0.5x–2x) is adjustable. Inner/outer loop times are reported at the end of each run.
 The demo city is set on the home page (saved in `localStorage`) or via `?city=`.
 
+## GitHub platform in the ADLC
+
+The ADLC side uses a dark terminal style with green accents and shows where the GitHub platform
+does the work:
+
+- **GitHub Copilot**: coding agent (issue → draft PR), Copilot code review and Copilot Autofix.
+- **GitHub Actions**: ephemeral agent runners, a CI workflow run, CodeQL and a `deploy.yml` run.
+- **GitHub Advanced Security (GHAS)**: CodeQL code scanning, secret scanning with push protection,
+  Dependabot, dependency review and artifact attestations.
+
+A live status rail tracks all three during each run.
+
 > Simulator results (2:42 vs 0:35, 87.4% coverage, 158 MB image, etc.) are scripted illustrations,
 > not measurements.
 

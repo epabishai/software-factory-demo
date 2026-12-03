@@ -122,6 +122,7 @@ window.SCENARIOS = (function () {
     startLabel: '▶ Start ADLC',
     target: ADLC_TARGET,
     showCost: true,
+    platform: true,
     phases: [
       { id: 'spec', label: 'Spec', icon: '📄', loop: 'inner', agent: 'Spec Agent' },
       { id: 'code', label: 'Code', icon: '💻', loop: 'inner', agent: 'Copilot Coding Agent' },
@@ -131,6 +132,7 @@ window.SCENARIOS = (function () {
     ],
     steps: [
       { k: 'orch', t: 'Received task: "Build a weather dashboard showing real-time weather for any city"' },
+      { k: 'gh', svc: 'copilot', t: 'Issue #42 assigned to @copilot — agent session started', rail: { copilot: ['run', 'Agent session · issue #42'] } },
       { k: 'orch', t: 'Initializing 5-agent pipeline...' },
       { k: 'orch', t: '⟶ Delegating to Spec Agent' },
       { phase: 'spec' },
@@ -151,7 +153,7 @@ window.SCENARIOS = (function () {
       { k: 'orch', t: 'Spec ready. ⟶ Handing off to Copilot Coding Agent' },
       { phase: 'code' },
       { k: 'agent', who: 'Copilot Coding Agent' },
-      { k: 'info', who: 'Copilot Coding Agent', t: '☁️ Running in an ephemeral GitHub Actions environment' },
+      { k: 'gh', svc: 'actions', t: 'Ephemeral runner provisioned for Copilot coding agent (ubuntu-latest)', rail: { copilot: ['run', 'Coding agent writing code'], actions: ['run', 'Agent runner online'] } },
       { k: 'think', who: 'Copilot Coding Agent', t: 'Reading specification...' },
       { k: 'tool', t: 'filesystem.read: ./app/spec.md' },
       { k: 'think', who: 'Copilot Coding Agent', t: 'Implementing server, validation, weather service, and UI...', w: 2 },
@@ -165,7 +167,9 @@ window.SCENARIOS = (function () {
       { k: 'created', t: 'Created: ./app/src/validation.js (XSS protection + sanitization)' },
       { k: 'created', t: 'Created: ./app/src/weather.js (OpenWeather API + error handling)' },
       { k: 'created', t: 'Created: ./app/public/index.html (Dark theme dashboard UI)' },
+      { k: 'gh', svc: 'ghas', t: 'Secret scanning push protection: 0 secrets detected in push', rail: { ghas: ['ok', 'Push protection · 0 secrets'] } },
       { k: 'done', who: 'Copilot Coding Agent', t: 'Implementation complete — 4 files created, 0 TODOs' },
+      { k: 'gh', svc: 'copilot', t: 'Draft pull request #43 opened: "Add weather dashboard"', rail: { copilot: ['ok', 'Draft PR #43 opened'] } },
       { k: 'orch', t: 'Code ready. ⟶ Handing off to Quality Agent' },
       { phase: 'quality' },
       { k: 'agent', who: 'Quality Agent' },
@@ -197,6 +201,7 @@ window.SCENARIOS = (function () {
         'Tests:    12 passed, 0 failed',
         'Coverage: 87.4%'
       ]),
+      { k: 'workflow', title: 'CI', meta: 'ci.yml · PR #43 · 1m 11s', jobs: [['lint', '9s'], ['test (node 22)', '38s'], ['build', '24s']], rail: { actions: ['ok', 'CI passed · 3/3 jobs'] } },
       { k: 'done', who: 'Quality Agent', t: 'All 12 tests passed — 87.4% coverage', stat: { tests: 12, coverage: '87.4%', cost: 0.02 } },
       { k: 'orch', t: 'Tests green. ⟶ Handing off to Code Review Agent' },
       { phase: 'review' },
@@ -207,6 +212,20 @@ window.SCENARIOS = (function () {
       { k: 'tool', t: 'filesystem.read: ./app/public/index.html' },
       { k: 'tool', t: 'think: Evaluating security posture...' },
       { k: 'tool', t: 'think: Checking error handling patterns...' },
+      { k: 'gh', svc: 'actions', t: 'CodeQL workflow triggered on PR #43 (javascript-typescript)', rail: { actions: ['run', 'CodeQL analysis running'], ghas: ['run', 'Code scanning PR #43'] } },
+      { k: 'warn', t: '⚠️ CodeQL js/reflected-xss in src/server.js:18 — city echoed in error message' },
+      { k: 'gh', svc: 'copilot', t: 'Copilot Autofix suggested a fix → committed to PR #43', rail: { copilot: ['run', 'Autofix applied'] } },
+      { k: 'good', t: '✅ CodeQL re-scan: alert closed (fixed)' },
+      {
+        k: 'security', title: 'Security overview', meta: 'PR #43 · GitHub Advanced Security',
+        rows: [
+          ['CodeQL code scanning', '0 open', '1 found · auto-fixed', 'good'],
+          ['Copilot Autofix', '1 fix', 'js/reflected-xss', 'good'],
+          ['Secret scanning', '0 secrets', 'push protection on', 'good'],
+          ['Dependabot', '0 vulnerable', '12 deps reviewed', 'good']
+        ],
+        rail: { ghas: ['ok', '0 open alerts'], actions: ['ok', 'CodeQL passed'] }
+      },
       { k: 'tool', t: 'filesystem.write: ./app/review.md', stat: { files: 1 } },
       box('Code Review', [
         '✅ Input validation with XSS protection',
@@ -218,11 +237,12 @@ window.SCENARIOS = (function () {
         '⚠️ Add request logging for observability',
         'Score: 8/10'
       ]),
+      { k: 'gh', svc: 'copilot', t: 'Copilot code review: approved with 2 suggestions', rail: { copilot: ['ok', 'Review approved · 8/10'] } },
       { k: 'done', who: 'Code Review Agent', t: 'Review complete — Score: 8/10, no critical issues', stat: { cost: 0.01 } },
       { k: 'orch', t: 'Review passed. ⟶ Handing off to Deploy Agent' },
       { phase: 'deploy' },
       { k: 'agent', who: 'Deploy Agent' },
-      { k: 'info', who: 'Deploy Agent', t: '⚙️ Running in GitHub Actions with Docker build tools' },
+      { k: 'gh', svc: 'actions', t: 'deploy.yml started on merge to main', rail: { actions: ['run', 'deploy.yml running'] } },
       { k: 'think', who: 'Deploy Agent', t: 'Creating production-ready Docker artifacts...' },
       { k: 'tool', t: 'filesystem.write: ./app/Dockerfile', stat: { files: 1 } },
       { k: 'tool', t: 'filesystem.write: ./app/.dockerignore', stat: { files: 1 } },
@@ -247,8 +267,10 @@ window.SCENARIOS = (function () {
       { k: 'good', t: '✅ 0 critical vulnerabilities' },
       { k: 'good', t: '✅ 0 high vulnerabilities' },
       { k: 'warn', t: '⚠️ 2 medium (informational)', stat: { vulns: '0 critical', cost: 0.01 } },
+      { k: 'gh', svc: 'ghas', t: 'Dependency review + artifact attestation signed (SLSA build provenance)', rail: { ghas: ['ok', '0 critical · attested'] } },
+      { k: 'workflow', title: 'Deploy', meta: 'deploy.yml · main · 1m 54s', jobs: [['build-image', '41s'], ['scan', '22s'], ['attest', '6s'], ['deploy → production', '45s']], rail: { actions: ['ok', 'Deployed to production'] } },
       { k: 'done', who: 'Deploy Agent', t: 'Image built — 158MB, 0 critical vulnerabilities, non-root user' },
-      { k: 'orch', t: 'Pipeline complete.' }
+      { k: 'orch', t: 'Pipeline complete.', rail: { copilot: ['ok', '5 agents · 1 prompt'] } }
     ],
     summary: (s) => ({
       tone: 'good',
@@ -262,7 +284,8 @@ window.SCENARIOS = (function () {
         ['Test coverage', '87.4%'],
         ['Tests written', '12 (all passing)'],
         ['Input validation', 'Full (XSS protected)'],
-        ['Security issues', '0 critical'],
+        ['Security issues', '0 critical (GHAS: 1 found, auto-fixed)'],
+        ['CI/CD', 'GitHub Actions · CI + CodeQL + deploy ✅'],
         ['Image size', '158 MB'],
         ['Runs as', 'appuser ✅'],
         ['Health check', '/health ✅'],
